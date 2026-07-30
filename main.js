@@ -14,6 +14,8 @@ const $ = id => document.getElementById(id);
 const el = {
   hud: $('hud'), objective: $('objective'), truth: $('stat-truth'), trust: $('stat-trust'),
   location: $('location'), prompt: $('prompt'), ctrl: $('controls-hint'),
+  letters: $('stat-letters'),
+  eTitle: $('end-title'), eTeaser: $('end-teaser'), eHint: $('end-hint'),
   dialog: $('dialog'), dSp: $('dlg-speaker'), dTx: $('dlg-text'), dCh: $('dlg-choices'), dHint: $('dlg-hint'),
   letter: $('letter'), lTx: $('letter-text'),
   intro: $('intro'), iTitle: $('intro-title'), iSub: $('intro-sub'), iTx: $('intro-text'), iSkip: $('intro-skip'),
@@ -203,6 +205,7 @@ function onKey(code) {
       break;
     case 'end':
       if (code === 'KeyR') location.reload();
+      else if ((code === 'Space' || code === 'Enter' || code === 'KeyE') && G.endKind === 1) startAct2();
       break;
   }
 }
@@ -463,7 +466,7 @@ const G = {
   scene: null, cam: 0, t: 0,
   truth: 0, trust: 20,
   flags: {}, visited: {},
-  near: null
+  near: null, act: 1, endKind: 0
 };
 function flag(k) { return !!G.flags[k]; }
 function setFlag(k) { G.flags[k] = true; }
@@ -664,6 +667,15 @@ function checkObjective() {
 }
 
 function talkZhou() {
+  if (G.act === 2 && !flag('metZhou2')) {
+    say([
+      { sp: '周婶', tx: '（往门外瞅了瞅，压低声音）\n卫生院那丫头是外乡人，心是好的……你去找她，没错。' },
+      { sp: '周婶', tx: '档案室的事——老婆子我可什么都没说。\n（她把一包烟丝塞进你口袋，像打发一个常客）' },
+      { sp: '沈砚', tx: '（她什么都知道。她只是选择了不说。）' }
+    ], () => { setFlag('metZhou2'); modTruth(5); });
+    return;
+  }
+  if (G.act === 2) { say([{ sp: '周婶', tx: '雾要涨了。\n满月前，早点回屋。' }]); return; }
   say([
     { sp: '周婶', tx: '哟——这不是沈家二小子嘛！啥时候回来的？' },
     { sp: '沈砚', tx: '周婶。我哥……最近来店里过吗？' },
@@ -690,6 +702,14 @@ function talkZhou() {
 }
 
 function talkWu() {
+  if (G.act === 2 && !flag('metWu2')) {
+    say([
+      { sp: '老吴', tx: '（难得没喝酒）海岬那条路，封了二十年。\n……总得有人上去看看。' },
+      { sp: '老吴', tx: '二十年前那个晚上，我也在船上。\n别以为喝醉了，就能忘掉。' },
+      { sp: '沈砚', tx: '（他的手动了一下，\n像是想去摸那枚铜哨。）' }
+    ], () => { setFlag('metWu2'); modTruth(5); });
+    return;
+  }
   const L = [
     { sp: '老吴', tx: '（酒气）……灯塔？那玩意儿早死了。二十年前就死透了。' },
     { sp: '沈砚', tx: '那海岬上偶尔亮的光，是什么？' },
@@ -714,13 +734,31 @@ const LETTER_TEXT =
 
 function endAct1() {
   fadeTo(() => {
-    G.mode = 'end';
+    G.mode = 'end'; G.endKind = 1;
     el.hud.classList.add('hidden');
     el.ctrl.classList.add('hidden');
+    el.eTitle.textContent = '第一幕 · 抵达 —— 完';
     el.eStats.innerHTML =
       `真相度 ${G.truth} ／ 镇民信任 ${G.trust}<br>` +
       (G.trust >= 35 ? '镇民们，似乎愿意对你多说一句。' : '镇民们对你，仍心存戒备。');
+    el.eTeaser.innerHTML = '「距离满月，还有七天。」<br>第二幕 · 潮水 —— 等待着你';
+    el.eHint.textContent = '空格 进入第二幕 ｜ R 重新开始';
     el.ending.classList.remove('hidden');
+  });
+}
+
+function startAct2() {
+  G.act = 2; G.endKind = 0;
+  // 重置场景入场标记，让各场景以第二幕状态刷新
+  G.visited = {};
+  setFlag('gotLetter1');
+  G.mode = 'transition';
+  fadeTo(() => {
+    el.ending.classList.add('hidden');
+    el.hud.classList.remove('hidden');
+    el.ctrl.classList.remove('hidden');
+    loadScene('street', 810, 218, 'down');
+    if (G.mode === 'transition') G.mode = 'play';
   });
 }
 
@@ -794,6 +832,7 @@ const SCENES = {
     ],
     npcs: [],
     onEnter() {
+      if (G.act !== 1) return;
       setObj('雨夜 · 抵达灰礁镇\n沿公路往东走，进镇 →');
       say([
         { sp: '沈砚', tx: '（雨，比记忆里更冷了。）' },
@@ -908,6 +947,11 @@ const SCENES = {
       { id: 'zhou', x: 442, y: 212, r: 30, label: '与周婶交谈', act: talkZhou },
       {
         id: 'board', x: 700, y: 208, r: 26, label: '公告栏', act() {
+          if (G.act === 2 && !flag('letter4')) {
+            say([{ tx: '公告栏的木板松了。\n后面贴着什么东西——一个被雾水浸软的信封。' }],
+              () => gainLetter('letter4', LETTER4));
+            return;
+          }
           once('board', 5);
           say([{ tx: '停水通知、禁渔期通告……最底下压着一张手写的纸：\n「满月期间，夜间请勿靠近海岬。」' },
           { sp: '沈砚', tx: '（为什么，偏偏是满月？）' }]);
@@ -915,10 +959,26 @@ const SCENES = {
       },
       {
         id: 'archive', x: 590, y: 208, r: 28, label: '钉死的木门', act() {
-          once('archive', 5);
-          say([{ tx: '镇档案室的门被木板钉死了。\n木板上有一行粉笔字：「一九九六，勿问。」' },
-          { sp: '沈砚', tx: '（里面锁着的，恐怕不止是旧报纸。）' },
-          { tx: '【档案室将在第二幕开启】' }]);
+          if (G.act < 2) {
+            once('archive', 5);
+            say([{ tx: '镇档案室的门被木板钉死了。\n木板上有一行粉笔字：「一九九六，勿问。」' },
+            { sp: '沈砚', tx: '（里面锁着的，恐怕不止是旧报纸。）' }]);
+            return;
+          }
+          if (!flag('hasKey')) {
+            say([{ sp: '沈砚', tx: '（木板已经被起掉了，但门还锁着。\n需要一把钥匙——也许阿岚知道些什么。）' }]);
+            return;
+          }
+          gotoScene('archiveIn', 120, 236, 'right');
+        }
+      },
+      {
+        id: 'clinicDoor', x: 992, y: 208, r: 26, label: '卫生院大门', act() {
+          if (G.act < 2) {
+            say([{ tx: '镇卫生院。百叶窗放了下来，夜里不开诊。\n窗玻璃上贴着一张手写的作息表。' }]);
+            return;
+          }
+          gotoScene('clinic', 120, 238, 'right');
         }
       }
     ],
@@ -926,7 +986,8 @@ const SCENES = {
       { x: 442, y: 214, map: 'zhou', pal: 'zhou' }
     ],
     onEnter() {
-      setObj('打听哥哥的下落\n杂货铺的周婶 · 码头的老吴');
+      if (G.act === 2) setObj('第二幕 · 潮水\n去卫生院找护士阿岚（老街东段 · 白十字）');
+      else setObj('打听哥哥的下落\n杂货铺的周婶 · 码头的老吴');
     },
     bake: {
       far(c, W) {
@@ -995,6 +1056,18 @@ const SCENES = {
         R(c, 818, 170, 3, 3, P.warm);
         R(c, 838, 132, 20, 18, '#0d1119');
         R(c, 838, 132, 20, 2, '#1a2029');
+        // ---- 卫生院（白十字） ----
+        brickWall(c, 930, 126, 110, 68, '#484c54', '#323640', 404);
+        R(c, 926, 120, 118, 7, '#2a2e36');
+        R(c, 976, 152, 32, 42, '#3a3e46');
+        R(c, 976, 152, 32, 3, '#565c66');
+        R(c, 990, 166, 4, 4, P.warm);
+        // 红十字灯箱
+        c.save(); c.shadowColor = '#e05050'; c.shadowBlur = 10;
+        R(c, 986, 132, 12, 4, '#e05050'); R(c, 990, 128, 4, 12, '#e05050');
+        c.restore();
+        R(c, 944, 134, 22, 18, '#131c26');
+        R(c, 944, 134, 22, 2, '#24313f');
         // ---- 公告栏 ----
         R(c, 684, 150, 32, 46, '#2c3644');
         R(c, 684, 150, 32, 3, '#3d4858');
@@ -1067,11 +1140,12 @@ const SCENES = {
     blocks: [
       { x: 598, y: 198, w: 66, h: 14 },
       { x: 196, y: 194, w: 8, h: 10 },
-      { x: 1040, y: 198, w: 60, h: 24 },
+      { x: 1040, y: 198, w: 60, h: 24, gone: 'archiveDone' },
       { x: 742, y: 200, w: 18, h: 10 }
     ],
     exits: [
-      { x: 0, y: 200, w: 12, h: 40, to: 'street', sx: 1196, sy: 222, sdir: 'left' }
+      { x: 0, y: 200, w: 12, h: 40, to: 'street', sx: 1196, sy: 222, sdir: 'left' },
+      { x: 1076, y: 200, w: 24, h: 40, to: 'cape', sx: 60, sy: 222, sdir: 'right', need: 'archiveDone' }
     ],
     items: [
       { id: 'wu', x: 750, y: 216, r: 30, label: '与老吴交谈', act: talkWu },
@@ -1137,11 +1211,6 @@ const SCENES = {
         // 酒瓶
         R(c, 762, 210, 3, 7, '#3a6a4a');
         R(c, 762, 208, 3, 2, '#2a4a34');
-        // 缆绳障碍
-        R(c, 1040, 188, 60, 8, '#5a4a30');
-        R(c, 1040, 188, 60, 2, '#6a5838');
-        R(c, 1040, 186, 4, 22, P.woodDk);
-        R(c, 1096, 186, 4, 22, P.woodDk);
         // 海鸥栖桩
         R(c, 420, 190, 2, 12, P.woodDk);
       },
@@ -1170,6 +1239,16 @@ const SCENES = {
         }
       },
       back(c, pc, t) {
+        // 码头尽头：缆绳障碍（档案室剪报拼合后被剪开）
+        if (!flag('archiveDone')) {
+          R(c, 1040 - pc, 188, 60, 8, '#5a4a30');
+          R(c, 1040 - pc, 188, 60, 2, '#6a5838');
+          R(c, 1040 - pc, 186, 4, 22, '#2e2318');
+          R(c, 1096 - pc, 186, 4, 22, '#2e2318');
+        } else {
+          R(c, 1052 - pc, 214, 18, 3, '#5a4a30'); // 断绳散落在地
+          R(c, 1080 - pc, 218, 12, 2, '#5a4a30');
+        }
         const a = 0.6 + 0.3 * Math.sin(t * 6);
         c.globalAlpha = a;
         c.drawImage(coneCv, 198 - 24 - pc, 132);
@@ -1212,7 +1291,7 @@ const SCENES = {
         id: 'diary', x: 242, y: 214, r: 26, label: '黑皮日记', act() {
           say([{ tx: '一本黑皮日记，上了锁。\n钥匙不知被哥哥藏去了哪里。' },
           { sp: '沈砚', tx: '（也许镇上有人知道钥匙的事……）' },
-          { tx: '【日记将在第二幕开启】' }]);
+          { tx: '【日记将在第三幕开启】' }]);
         }
       },
       {
@@ -1231,6 +1310,10 @@ const SCENES = {
       },
       {
         id: 'pillow', x: 96, y: 220, r: 26, label: '枕头', act() {
+          if (flag('gotLetter1')) {
+            say([{ tx: '枕头下已经空了。\n那封信，现在就揣在你的口袋里。' }]);
+            return;
+          }
           if (!flag('metZhou') || !flag('metWu')) {
             say([{ sp: '沈砚', tx: '（先别急着翻这里……\n去镇上打听一下哥哥的下落吧。）' }]);
             return;
@@ -1242,6 +1325,7 @@ const SCENES = {
     ],
     npcs: [],
     onEnter() {
+      if (G.act !== 1) return;
       setObj('看看哥哥留下了什么\n（房间里有四处可以调查）');
     },
     bake: {
@@ -1371,6 +1455,7 @@ function scanInteract() {
 }
 function hitBlock(nx, ny) {
   for (const b of G.scene.blocks) {
+    if (b.gone && flag(b.gone)) continue; // 障碍已被剧情移除（如码头缆绳）
     if (nx + 4 > b.x && nx - 4 < b.x + b.w && ny > b.y && ny - 4 < b.y + b.h) return true;
   }
   return false;
@@ -1397,6 +1482,7 @@ function updPlayer(dt) {
   G.cam += (clamp(player.x - VW / 2, 0, Math.max(0, sc.w - VW)) - G.cam) * Math.min(1, dt * 7);
   if (Math.abs(G.cam - Math.round(G.cam)) < 0.3) G.cam = Math.round(G.cam);
   for (const ex of sc.exits) {
+    if (ex.need && !flag(ex.need)) continue; // 出口需满足剧情条件
     if (player.x > ex.x && player.x < ex.x + ex.w && player.y > ex.y && player.y < ex.y + ex.h) {
       gotoScene(ex.to, ex.sx, ex.sy, ex.sdir);
       break;
@@ -1563,3 +1649,459 @@ setTimeout(() => { el.fade.style.opacity = '0'; }, 200);
     lastTap = now;
   }, { passive: false });
 })();
+
+/* ================================================================
+   第二幕 · 潮水 —— 信件收集 / 新场景 / 新剧情
+   ================================================================ */
+PAL.lan = { O: '#0b0d12', H: '#1c1410', S: '#e0b080', E: '#181410', C: '#d8d4c8', A: '#e8e4da', P: '#3a4048', B: '#181410' };
+
+function letterCount() { return 1 + ['letter2', 'letter3', 'letter4', 'letter5'].filter(k => flag(k)).length; }
+function refreshLetters() { el.letters.textContent = `信件 ${letterCount()}/5`; }
+function gainLetter(id, text, after) {
+  openLetter(text, () => { setFlag(id); refreshLetters(); after && after(); });
+}
+
+const LETTER2 = "砚：\n\n别信镇志。\n十一人里，没有一个死在海里。\n\n退潮的滩涂上，我见过他们站着，\n朝灯塔看。\n\n　　　　　　　　墨";
+const LETTER3 = "砚：\n\n今晚替老周值了一班灯。\n原来灯不是给船看的。\n\n光扫过海面的时候，水下有东西在躲。\n我数了——十一个影子。\n\n　　　　　　　　墨";
+const LETTER4 = "砚：\n\n镇上说灯塔二十年没亮过，是谎话。\n每个满月都有人上去点灯，\n只是没人承认。\n\n轮值表刻在塔里的墙上。\n我去看过了。\n\n　　　　　　　　墨";
+const LETTER5 = "砚：\n\n油快没了。人，也是。\n\n下一班，轮到我了。\n\n别怕——\n光在，他们在外。\n\n　　　　　　　　墨";
+
+const NEWS_TEXT =
+  "【灰礁镇志 · 剪报拼合】\n\n一九九六年十一月十四日，满月。\n渔船「灰鲸号」于外海触礁沉没。\n船上十一人。\n官方结论：全部遇难。\n\n但边栏有一行被墨涂掉的补充——\n「生还者由镇方安置于▇▇▇▇，永不▇▇」\n\n墨迹很新。\n有人在这几年里，又涂过一次。";
+
+function fragCount() { return ['frag1', 'frag2', 'frag3', 'frag4', 'frag5', 'frag6'].filter(k => flag(k)).length; }
+
+function talkLan() {
+  if (!flag('metLan')) {
+    say([
+      { sp: '阿岚', tx: '你就是沈墨的弟弟吧？\n他来做体检的时候，提起过你。' },
+      { sp: '沈砚', tx: '我哥……他来过卫生院？' },
+      { sp: '阿岚', tx: '三次。长期失眠，耳膜有异常的内陷——\n像是常年贴着某种很低、很低的声音睡觉。' },
+      { sp: '阿岚', tx: '（她拉开抽屉，取出一串钥匙和一个信封）\n这些是他落在这儿的。档案室的钥匙……\n他说：「迟早有人会用得上。」' },
+      { sp: '沈砚', tx: '（钥匙很新。\n——他是早就配好了，等一个人来。）' },
+      { sp: '阿岚', tx: '还有，满月前后，夜里别出门。\n最近走错夜路的人都在发烧说胡话。\n他们喊的，不是亲人的名字。' }
+    ], () => {
+      setFlag('metLan'); setFlag('hasKey'); modTruth(10);
+      setObj('用钥匙打开档案室\n（老街中段 · 钉死的木门）');
+      gainLetter('letter2', LETTER2);
+    });
+    return;
+  }
+  say([{ sp: '阿岚', tx: '档案室在老街中段。\n看到被涂掉的字，别声张——\n有人不想让纸说话。' }]);
+}
+
+function endAct2() {
+  fadeTo(() => {
+    G.mode = 'end'; G.endKind = 2;
+    el.hud.classList.add('hidden');
+    el.ctrl.classList.add('hidden');
+    el.eTitle.textContent = '第二幕 · 潮水 —— 完';
+    el.eStats.innerHTML =
+      `真相度 ${G.truth} ／ 镇民信任 ${G.trust} ／ 信件 ${letterCount()}/5<br>` +
+      (letterCount() >= 5 ? '五封信拼在一起，隐约是一句话。' : '还有信，散落在镇子的角落里。');
+    el.eTeaser.innerHTML = '【满月倒计时：3 天】<br>雾更浓了。海浪声里，隐约有呼唤名字的声音。<br>第三幕 · 满月 —— 敬请期待';
+    el.eHint.textContent = '按 R 重新开始';
+    el.ending.classList.remove('hidden');
+    hum();
+  });
+}
+
+/* ---------------- 第二幕新场景 ---------------- */
+Object.assign(SCENES, {
+
+  /* ---------- 卫生院（室内） ---------- */
+  clinic: {
+    name: '灰礁镇 · 卫生院', w: 560, band: [206, 246], rain: false, interior: true,
+    blocks: [
+      { x: 60, y: 196, w: 90, h: 14 },
+      { x: 190, y: 190, w: 80, h: 12 },
+      { x: 430, y: 192, w: 60, h: 14 }
+    ],
+    exits: [
+      { x: 500, y: 240, w: 48, h: 8, to: 'street', sx: 992, sy: 216, sdir: 'down' }
+    ],
+    items: [
+      { id: 'lan', x: 340, y: 218, r: 30, label: '与阿岚交谈', act: talkLan },
+      {
+        id: 'records', x: 230, y: 212, r: 26, label: '体检记录', act() {
+          once('records', 10);
+          say([{ tx: '沈墨的体检记录：\n【长期失眠】【神经性耳鸣】【耳膜异常内陷】\n医生批注：「患者自述夜里能听见海在叫人。」' },
+          { sp: '沈砚', tx: '（海在叫人……\n哥，你最后那几个月，到底听见了什么？）' }]);
+        }
+      },
+      {
+        id: 'cabinet', x: 460, y: 214, r: 24, label: '药柜', act() {
+          say([{ tx: '玻璃药柜里，退烧药那一格空了一大半。\n最近镇上说胡话的病人，太多了。' }]);
+        }
+      }
+    ],
+    npcs: [
+      { x: 340, y: 220, map: 'zhou', pal: 'lan' }
+    ],
+    bake: {
+      far(c, W) { R(c, 0, 0, W, VH, '#0e0d12'); },
+      mid(c, W) { },
+      back(c, W) {
+        // 白墙瓷砖 + 浅色地板（卫生院比民居亮）
+        tileGround(c, 0, 0, W, 196, { base: '#41454e', top: '#565b64', dark: '#2e323a', speck: '#60656e', seed: 71 });
+        R(c, 0, 150, W, 3, '#2c3038');
+        tileGround(c, 0, 196, W, 74, { base: '#4a4e57', top: '#62676f', dark: '#34383f', speck: '#6e737c', seed: 83 });
+        // 病床 ×2（白床单）
+        for (const bx of [60, 130]) { }
+        R(c, 60, 186, 90, 10, '#5a4632');
+        R(c, 60, 186, 90, 3, '#6e5940');
+        R(c, 64, 196, 82, 14, '#d8d8d0');
+        R(c, 64, 196, 82, 3, '#ecece4');
+        R(c, 70, 190, 22, 8, '#f0f0e8');
+        R(c, 64, 210, 5, 6, '#3a2f22');
+        R(c, 141, 210, 5, 6, '#3a2f22');
+        // 问诊桌
+        R(c, 190, 188, 80, 6, '#5a4632');
+        R(c, 190, 188, 80, 2, '#6e5940');
+        R(c, 194, 194, 6, 20, '#3a2f22');
+        R(c, 260, 194, 6, 20, '#3a2f22');
+        R(c, 210, 180, 20, 8, '#c4b896'); // 体检记录
+        R(c, 212, 182, 16, 2, '#8f887a');
+        // 药柜
+        R(c, 430, 120, 60, 76, '#4e525a');
+        R(c, 430, 120, 60, 3, '#646a74');
+        R(c, 434, 126, 52, 30, 'rgba(150,180,200,.16)');
+        R(c, 434, 160, 52, 30, 'rgba(150,180,200,.10)');
+        R(c, 436, 130, 8, 12, '#8a4a4a'); R(c, 448, 130, 8, 12, '#4a6a8a');
+        R(c, 460, 130, 8, 12, '#6a8a4a'); R(c, 472, 130, 8, 12, '#8a4a4a');
+        // 红十字
+        R(c, 452, 104, 16, 5, '#d84a4a'); R(c, 457, 99, 6, 15, '#d84a4a');
+        // 窗 + 百叶
+        R(c, 300, 52, 90, 70, '#101318');
+        R(c, 304, 56, 82, 62, '#0a1420');
+        for (let i = 0; i < 5; i++) R(c, 304, 60 + i * 12, 82, 4, '#2c3038');
+        // 日光灯管
+        R(c, 220, 8, 120, 5, '#d8dee6');
+        R(c, 214, 6, 132, 2, '#3a3f47');
+        // 卫生宣传画
+        R(c, 500, 60, 34, 44, '#c4b896');
+        R(c, 504, 66, 26, 4, '#4a4438');
+        R(c, 504, 76, 26, 1, '#6a6250'); R(c, 504, 82, 20, 1, '#6a6250'); R(c, 504, 88, 24, 1, '#6a6250');
+        // 出口门垫
+        R(c, 504, 242, 42, 6, '#5a6a5a');
+      },
+      front(c, W) { }
+    },
+    dyn: {
+      back(c, pc, t) {
+        // 日光灯偶尔闪烁
+        if (Math.random() < 0.02) {
+          R(c, 0, 0, VW, VH, 'rgba(10,10,16,.18)');
+        }
+        // 窗外雨痕
+        c.strokeStyle = 'rgba(150,175,195,.25)'; c.lineWidth = 1; c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const rx = 308 + ((i * 41 + t * 30) % 74);
+          const ry = 58 + ((i * 47 + t * 55) % 54);
+          c.moveTo(rx, ry); c.lineTo(rx + 1, ry + 6);
+        }
+        c.stroke();
+      }
+    }
+  },
+
+  /* ---------- 档案室（室内 · 拼报解谜） ---------- */
+  archiveIn: {
+    name: '灰礁镇 · 档案室', w: 720, band: [206, 246], rain: false, interior: true,
+    blocks: [
+      { x: 300, y: 196, w: 120, h: 14 },
+      { x: 560, y: 192, w: 70, h: 14 },
+      { x: 60, y: 192, w: 90, h: 12 }
+    ],
+    exits: [
+      { x: 660, y: 240, w: 48, h: 8, to: 'street', sx: 590, sy: 216, sdir: 'down' }
+    ],
+    items: [
+      { id: 'frag1', x: 180, y: 230, r: 20, label: '报纸碎片', act: pickFrag },
+      { id: 'frag2', x: 250, y: 212, r: 20, label: '报纸碎片', act: pickFrag },
+      { id: 'frag3', x: 350, y: 238, r: 20, label: '报纸碎片', act: pickFrag },
+      { id: 'frag4', x: 470, y: 214, r: 20, label: '报纸碎片', act: pickFrag },
+      { id: 'frag5', x: 540, y: 238, r: 20, label: '报纸碎片', act: pickFrag },
+      { id: 'frag6', x: 640, y: 220, r: 20, label: '报纸碎片', act: pickFrag },
+      {
+        id: 'longtable', x: 360, y: 224, r: 38, label: '长桌', act() {
+          const n = fragCount();
+          if (flag('archiveDone')) {
+            say([{ tx: '拼好的剪报静静躺在桌上。\n被涂掉的那行字，你已经看过了。' }]);
+            return;
+          }
+          if (n < 6) {
+            say([{ tx: `长桌上摊着镇志的残页。\n报纸碎片还不够（${n}/6）——再找找。` }]);
+            return;
+          }
+          say([{ tx: '你把六张碎片铺在长桌上，按年月对齐……\n一幅不该存在的全貌，慢慢显形。' }],
+            () => openLetter(NEWS_TEXT, () => {
+              setFlag('archiveDone'); modTruth(15);
+              setObj('从码头尽头去海岬灯塔\n（挡路的缆绳，可以剪开了）');
+            }));
+        }
+      },
+      {
+        id: 'drawer', x: 596, y: 214, r: 26, label: '铁皮抽屉', act() {
+          if (flag('letter3')) { say([{ tx: '抽屉空了。' }]); return; }
+          say([{ tx: '铁皮抽屉没锁。最底层压着一摞旧档案——\n和一个没有寄出的信封。' }], () => gainLetter('letter3', LETTER3));
+        }
+      }
+    ],
+    npcs: [],
+    onEnter() {
+      if (!flag('archiveDone') && fragCount() < 6) setObj('在档案室里找到 6 张报纸碎片');
+    },
+    bake: {
+      far(c, W) { R(c, 0, 0, W, VH, '#0c0a0e'); },
+      mid(c, W) { },
+      back(c, W) {
+        tileGround(c, 0, 0, W, 196, { base: '#2a2420', top: '#3c342c', dark: '#1c1815', speck: '#463c30', seed: 91 });
+        R(c, 0, 150, W, 3, '#1a1512');
+        tileGround(c, 0, 196, W, 74, { base: '#3a2f24', top: '#524334', dark: '#282018', speck: '#5f4e3c', seed: 97 });
+        // 档案架（左）
+        R(c, 60, 60, 90, 136, '#241c14');
+        for (let r = 0; r < 4; r++) {
+          R(c, 64, 66 + r * 32, 82, 26, '#14100c');
+          for (let i = 0; i < 5; i++) R(c, 67 + i * 16, 68 + r * 32, 12, 22, ['#4a3f30', '#3f3628', '#524534'][(i + r) % 3]);
+        }
+        // 档案架（右后）
+        R(c, 470, 52, 200, 60, '#241c14');
+        for (let i = 0; i < 11; i++) R(c, 474 + i * 17, 56, 13, 50, ['#4a3f30', '#3f3628'][i % 2]);
+        // 钉死的窗
+        R(c, 220, 60, 70, 56, '#101318');
+        R(c, 214, 62, 82, 8, '#4a3a28'); R(c, 214, 96, 82, 8, '#4a3a28');
+        R(c, 248, 56, 8, 66, '#4a3a28');
+        // 长桌
+        R(c, 300, 186, 120, 10, '#4a3826');
+        R(c, 300, 186, 120, 3, '#5f4a33');
+        R(c, 306, 196, 8, 18, '#2e2318');
+        R(c, 406, 196, 8, 18, '#2e2318');
+        // 铁皮抽屉
+        R(c, 560, 130, 70, 66, '#3f434c');
+        R(c, 560, 130, 70, 3, '#565b64');
+        for (let i = 0; i < 3; i++) { R(c, 566, 138 + i * 20, 58, 14, '#33363e'); R(c, 590, 144 + i * 20, 10, 2, '#62676f'); }
+        // 蛛网
+        c.strokeStyle = 'rgba(180,185,195,.25)'; c.lineWidth = 1; c.beginPath();
+        c.moveTo(160, 40); c.lineTo(190, 70); c.moveTo(190, 40); c.lineTo(160, 70);
+        c.moveTo(175, 40); c.lineTo(175, 70); c.moveTo(160, 55); c.lineTo(190, 55);
+        c.stroke();
+        // 吊灯
+        R(c, 355, 0, 2, 20, '#1a1512');
+        R(c, 348, 20, 16, 6, '#3a3025');
+        // 出口门垫
+        R(c, 664, 242, 42, 6, '#4a3f30');
+      },
+      front(c, W) { }
+    },
+    dyn: {
+      back(c, pc, t) {
+        // 未拾取的碎片（发黄纸片）
+        for (const fr of SCENES.archiveIn.items) {
+          if (!fr.id.startsWith('frag') || flag(fr.id)) continue;
+          R(c, fr.x - 3 - pc, fr.y - 12, 7, 9, '#c4b896');
+          R(c, fr.x - 3 - pc, fr.y - 12, 7, 2, '#d8cca8');
+        }
+        // 吊灯昏光
+        const a = 0.5 + 0.2 * Math.sin(t * 3);
+        c.globalAlpha = a * 0.7;
+        c.drawImage(coneCv, 356 - 24 - pc, 26, 48, 90);
+        c.globalAlpha = 1;
+        // 浮尘
+        for (let i = 0; i < 8; i++) {
+          const dx = (i * 97 + t * 6) % VW;
+          const dy = 60 + ((i * 53 + t * 3) % 160);
+          R(c, dx, dy, 1, 1, 'rgba(200,190,170,.25)');
+        }
+      }
+    }
+  },
+
+  /* ---------- 海岬（灯塔外景） ---------- */
+  cape: {
+    name: '灰礁镇 · 海岬', w: 900, band: [200, 240], rain: true,
+    blocks: [
+      { x: 668, y: 190, w: 64, h: 20 },
+      { x: 200, y: 196, w: 40, h: 12 },
+      { x: 480, y: 196, w: 30, h: 10 }
+    ],
+    exits: [
+      { x: 0, y: 200, w: 12, h: 40, to: 'pier', sx: 1052, sy: 222, sdir: 'left' }
+    ],
+    items: [
+      {
+        id: 'capeSign', x: 250, y: 212, r: 26, label: '警示牌', act() {
+          say([{ tx: '「海岬危险 · 满月期间禁止靠近」\n落款不是镇政府，是一只按上去的黑色手印。' },
+          { sp: '沈砚', tx: '（手印很小。像是孩子的。）' }]);
+        }
+      },
+      {
+        id: 'letter5', x: 640, y: 226, r: 24, label: '石缝里的信封', act() {
+          if (flag('letter5')) { say([{ tx: '石缝里只剩潮湿的风。' }]); return; }
+          say([{ tx: '塔基的石缝里塞着一个信封，\n被一块小石头仔细压着，没被雨打湿。' }], () => gainLetter('letter5', LETTER5));
+        }
+      },
+      {
+        id: 'towerDoor', x: 700, y: 214, r: 30, label: '灯塔大门', act() {
+          say([{ tx: '铁门虚掩着，门轴上的锈被人新近磨掉过。\n——最近，有人经常进出这里。' }], () => gotoScene('tower', 240, 238, 'up'));
+        }
+      }
+    ],
+    npcs: [],
+    onEnter() {
+      setObj('登上灯塔看看\n（门虚掩着）');
+    },
+    bake: {
+      far(c, W) {
+        skyBake(c, 150);
+        R(c, 0, 108, W, 44, P.sea);
+        R(c, 0, 108, W, 1, P.seaHi);
+        hillSteps(c, -40, 108, 180, 4, P.hillFar);
+      },
+      mid(c, W) {
+        deadTree(c, 140, 190, 1.2, P.tree);
+        deadTree(c, 420, 190, 1, P.tree);
+        hillSteps(c, 560, 192, 200, 4, '#0c1420');
+      },
+      back(c, W) {
+        tileGround(c, 0, 190, W, 80, { base: '#2f3236', top: '#464a50', dark: '#202328', speck: '#54585e', moss: P.moss, seed: 57 });
+        // 礁石
+        R(c, 190, 186, 60, 20, '#26292e'); R(c, 196, 182, 40, 8, '#31353a');
+        R(c, 470, 188, 50, 16, '#26292e'); R(c, 478, 184, 30, 6, '#31353a');
+        // 灯塔（近景大塔）
+        lighthouseBody(c, 700, 210, 2.6);
+        R(c, 660, 206, 80, 8, '#26292e');
+        R(c, 668, 198, 64, 10, '#31353a');
+        // 铁门（虚掩）
+        R(c, 692, 190, 16, 22, '#1a2028');
+        R(c, 696, 192, 10, 20, '#0a0e14');
+        // 警示牌
+        R(c, 246, 176, 6, 30, '#3a2f22');
+        R(c, 232, 162, 36, 18, '#4a4438');
+        R(c, 234, 165, 32, 3, '#a83a3a');
+        R(c, 234, 171, 26, 2, '#c4b896');
+        // 栅栏残段
+        for (const fx of [100, 130, 340, 370]) R(c, fx, 186, 4, 18, '#2c241c');
+        R(c, 96, 190, 42, 3, '#2c241c');
+        R(c, 336, 190, 42, 3, '#2c241c');
+        // 草簇
+        const r = srand(77);
+        for (let i = 0; i < 26; i++) {
+          const gx = r() * W, gy = 196 + r() * 40;
+          R(c, gx, gy, 2, 4 + r() * 4, '#3d4a3a');
+        }
+      },
+      front(c, W) {
+        R(c, W - 40, VH - 20, 5, 20, '#05090f');
+        R(c, 60, VH - 14, 4, 14, '#05090f');
+      }
+    },
+    dyn: {
+      far(c, pc, t) {
+        shimmer(c, t, 114, 3);
+        cloudsDyn(c, t * 1.6);
+      },
+      back(c, pc, t) {
+        // 头顶扫过的强光束（离光源很近）
+        drawBeam(c, 700 - pc, 210 - 29 * 2.6, t, 2.2, 320);
+        // 崖底浪
+        for (const x of [40, 560]) {
+          const sp = Math.max(0, Math.sin(t * 1.8 + x));
+          if (sp > 0.55) {
+            R(c, x - pc, 236, 4, 3, `rgba(190,215,230,${(sp - 0.55) * 1.6})`);
+            R(c, x + 10 - pc, 242, 3, 2, `rgba(190,215,230,${(sp - 0.55) * 1.3})`);
+          }
+        }
+      }
+    }
+  },
+
+  /* ---------- 灯塔内部（轮值表） ---------- */
+  tower: {
+    name: '灯塔 · 塔内', w: 480, band: [206, 246], rain: false, interior: true,
+    blocks: [
+      { x: 330, y: 196, w: 90, h: 16 },
+      { x: 40, y: 196, w: 60, h: 12 }
+    ],
+    exits: [
+      { x: 214, y: 240, w: 52, h: 8, to: 'cape', sx: 700, sy: 228, sdir: 'down' }
+    ],
+    items: [
+      {
+        id: 'roster', x: 250, y: 214, r: 34, label: '墙上的刻痕', act() {
+          if (flag('rosterRead')) { say([{ tx: '「沈墨 —— 永久」。\n那四个字，你看了一遍又一遍。' }]); return; }
+          say([
+            { tx: '石墙上的刻痕层层叠叠——\n是守灯人的轮值表：\n「1963 周阿福」「1971 周阿福」「1981 吴守义」……' },
+            { tx: '最新的一栏，刻痕还很新，\n连石粉都没来得及落尽：\n\n「沈墨 —— 永久」' },
+            { sp: '沈砚', tx: '（永久。\n原来哥哥不是失踪了。\n——他是去值班了。）' }
+          ], () => { setFlag('rosterRead'); modTruth(10); endAct2(); });
+        }
+      },
+      {
+        id: 'stairs', x: 376, y: 218, r: 28, label: '旋梯', act() {
+          say([{ tx: '旋梯向上，没入漆黑。\n潮湿的空气里有一股很淡的灯油味。' },
+          { sp: '沈砚', tx: '（上面还亮着吗……\n满月那天，答案自然会来。）' },
+          { tx: '【塔顶将在第三幕开启】' }]);
+        }
+      }
+    ],
+    npcs: [],
+    bake: {
+      far(c, W) { R(c, 0, 0, W, VH, '#08070c'); },
+      mid(c, W) { },
+      back(c, W) {
+        // 弧形石墙（深色砖 + 两侧收黑暗示圆筒）
+        tileGround(c, 0, 0, W, 196, { base: '#241f28', top: '#342c38', dark: '#171319', speck: '#3e3642', seed: 113 });
+        R(c, 0, 0, 60, VH, 'rgba(0,0,0,.4)');
+        R(c, W - 60, 0, 60, VH, 'rgba(0,0,0,.4)');
+        tileGround(c, 0, 196, W, 74, { base: '#2c2730', top: '#403844', dark: '#1c181f', speck: '#484050', seed: 127 });
+        // 旋梯（向右上升入黑暗）
+        for (let i = 0; i < 7; i++) {
+          R(c, 330 + i * 12, 190 - i * 16, 26, 8, '#342c38');
+          R(c, 330 + i * 12, 190 - i * 16, 26, 2, '#4a4050');
+        }
+        R(c, 380, 40, 100, 80, 'rgba(0,0,0,.55)');
+        // 刻痕墙（轮值表）
+        R(c, 150, 60, 200, 110, '#2c2730');
+        R(c, 150, 60, 200, 3, '#3e3642');
+        const names = ['1955 陈', '1963 周阿福', '1971 周阿福', '1981 吴守义', '1989 吴守义', '1997 ——'];
+        names.forEach((n, i) => {
+          txt(c, n, 164, 72 + i * 13, '#6a6258', 8);
+          R(c, 158, 74 + i * 13, 3, 3, '#565048');
+        });
+        txt(c, '沈墨 —— 永久', 164, 72 + 6 * 13, '#c05050', 9);
+        R(c, 158, 74 + 6 * 13, 3, 3, '#c05050');
+        // 空油灯
+        R(c, 60, 186, 20, 10, '#4a4438');
+        R(c, 66, 176, 8, 12, '#8a8578');
+        R(c, 60, 186, 20, 2, '#6a6250');
+        // 门垫
+        R(c, 218, 242, 44, 6, '#3a3240');
+      },
+      front(c, W) { }
+    },
+    dyn: {
+      back(c, pc, t) {
+        // 顶部漏下的一线天光，随塔顶光束明灭
+        const sweep = Math.max(0, Math.sin(t * 0.42));
+        if (sweep > 0.3) {
+          R(c, 396, 40, 10, 150, `rgba(220,235,250,${0.05 * sweep})`);
+        }
+        // 浮尘
+        for (let i = 0; i < 6; i++) {
+          const dx = (i * 131 + t * 5) % VW;
+          const dy = 50 + ((i * 67 + t * 4) % 170);
+          R(c, dx, dy, 1, 1, 'rgba(190,185,200,.22)');
+        }
+      }
+    }
+  }
+});
+
+function pickFrag() {
+  if (flag(this.id)) return;
+  setFlag(this.id); modTruth(2);
+  const n = fragCount();
+  say([{ tx: `（捡起一张发黄的报纸碎片。${n}/6）\n纸边有烧过的痕迹。` }]);
+  if (n >= 6) setObj('去长桌上拼合剪报');
+}
