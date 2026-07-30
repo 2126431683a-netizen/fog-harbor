@@ -205,7 +205,10 @@ function onKey(code) {
       break;
     case 'end':
       if (code === 'KeyR') location.reload();
-      else if ((code === 'Space' || code === 'Enter' || code === 'KeyE') && G.endKind === 1) startAct2();
+      else if ((code === 'Space' || code === 'Enter' || code === 'KeyE')) {
+        if (G.endKind === 1) startAct2();
+        else if (G.endKind === 2) startAct3();
+      }
       break;
   }
 }
@@ -667,6 +670,10 @@ function checkObjective() {
 }
 
 function talkZhou() {
+  if (G.act === 3) {
+    say([{ sp: '周婶', tx: '（她提前关了店门，只在窗台留了一盏灯）\n今晚……别回头。' }]);
+    return;
+  }
   if (G.act === 2 && !flag('metZhou2')) {
     say([
       { sp: '周婶', tx: '（往门外瞅了瞅，压低声音）\n卫生院那丫头是外乡人，心是好的……你去找她，没错。' },
@@ -702,6 +709,10 @@ function talkZhou() {
 }
 
 function talkWu() {
+  if (G.act === 3) {
+    say([{ sp: '老吴', tx: '（他今晚一滴酒没沾，直直地看着你）\n满月了。……替我向你哥，敬一杯。' }]);
+    return;
+  }
   if (G.act === 2 && !flag('metWu2')) {
     say([
       { sp: '老吴', tx: '（难得没喝酒）海岬那条路，封了二十年。\n……总得有人上去看看。' },
@@ -986,7 +997,8 @@ const SCENES = {
       { x: 442, y: 214, map: 'zhou', pal: 'zhou' }
     ],
     onEnter() {
-      if (G.act === 2) setObj('第二幕 · 潮水\n去卫生院找护士阿岚（老街东段 · 白十字）');
+      if (G.act === 3) setObj('第三幕 · 满月\n去海岬，登上灯塔');
+      else if (G.act === 2) setObj('第二幕 · 潮水\n去卫生院找护士阿岚（老街东段 · 白十字）');
       else setObj('打听哥哥的下落\n杂货铺的周婶 · 码头的老吴');
     },
     bake: {
@@ -1289,6 +1301,10 @@ const SCENES = {
     items: [
       {
         id: 'diary', x: 242, y: 214, r: 26, label: '黑皮日记', act() {
+          if (G.act >= 3) {
+            say([{ tx: '日记的锁已经锈死了。\n（哥哥真正想说的话——都写在信里了。）' }]);
+            return;
+          }
           say([{ tx: '一本黑皮日记，上了锁。\n钥匙不知被哥哥藏去了哪里。' },
           { sp: '沈砚', tx: '（也许镇上有人知道钥匙的事……）' },
           { tx: '【日记将在第三幕开启】' }]);
@@ -1441,6 +1457,7 @@ function scanInteract() {
   const sc = G.scene;
   let best = null, bd = 1e9;
   for (const it of sc.items) {
+    if (it.avail && !it.avail()) continue; // 条件交互点（如低真相才现身的看灯人）
     const dx = it.x - player.x, dy = (it.y - player.y) * 1.6;
     const d = Math.hypot(dx, dy);
     if (d < it.r && d < bd) { bd = d; best = it; }
@@ -1699,8 +1716,8 @@ function endAct2() {
     el.eStats.innerHTML =
       `真相度 ${G.truth} ／ 镇民信任 ${G.trust} ／ 信件 ${letterCount()}/5<br>` +
       (letterCount() >= 5 ? '五封信拼在一起，隐约是一句话。' : '还有信，散落在镇子的角落里。');
-    el.eTeaser.innerHTML = '【满月倒计时：3 天】<br>雾更浓了。海浪声里，隐约有呼唤名字的声音。<br>第三幕 · 满月 —— 敬请期待';
-    el.eHint.textContent = '按 R 重新开始';
+    el.eTeaser.innerHTML = '【满月倒计时：3 天】<br>雾更浓了。海浪声里，隐约有呼唤名字的声音。<br>第三幕 · 满月 —— 空格进入';
+    el.eHint.textContent = '空格 进入第三幕 ｜ R 重新开始';
     el.ending.classList.remove('hidden');
     hum();
   });
@@ -1949,7 +1966,8 @@ Object.assign(SCENES, {
     ],
     npcs: [],
     onEnter() {
-      setObj('登上灯塔看看\n（门虚掩着）');
+      if (G.act === 3) setObj('塔顶 · 满月\n（灯室里，油灯将尽）');
+      else setObj('登上灯塔看看\n（门虚掩着）');
     },
     bake: {
       far(c, W) {
@@ -1998,12 +2016,15 @@ Object.assign(SCENES, {
     },
     dyn: {
       far(c, pc, t) {
+        if (G.act === 3) drawMoonFar(c, t);
         shimmer(c, t, 114, 3);
         cloudsDyn(c, t * 1.6);
       },
       back(c, pc, t) {
         // 头顶扫过的强光束（离光源很近）
         drawBeam(c, 700 - pc, 210 - 29 * 2.6, t, 2.2, 320);
+        // 满月夜，崖边立着一道身影
+        if (G.act === 3 && G.truth < TRUTH_HIGH) drawWatcher(c, 830 - pc, 200, t);
         // 崖底浪
         for (const x of [40, 560]) {
           const sp = Math.max(0, Math.sin(t * 1.8 + x));
@@ -2039,6 +2060,7 @@ Object.assign(SCENES, {
       },
       {
         id: 'stairs', x: 376, y: 218, r: 28, label: '旋梯', act() {
+          if (G.act >= 3) { gotoScene('top', 100, 238, 'right'); return; }
           say([{ tx: '旋梯向上，没入漆黑。\n潮湿的空气里有一股很淡的灯油味。' },
           { sp: '沈砚', tx: '（上面还亮着吗……\n满月那天，答案自然会来。）' },
           { tx: '【塔顶将在第三幕开启】' }]);
@@ -2105,3 +2127,210 @@ function pickFrag() {
   say([{ tx: `（捡起一张发黄的报纸碎片。${n}/6）\n纸边有烧过的痕迹。` }]);
   if (n >= 6) setObj('去长桌上拼合剪报');
 }
+
+/* ================================================================
+   第三幕 · 满月 —— 终局抉择与四结局
+   ================================================================ */
+const TRUTH_HIGH = 80; // 真相度阈值：低于此值，「看灯人」会现身
+
+function startAct3() {
+  G.act = 3; G.endKind = 0;
+  G.visited = {};
+  G.mode = 'transition';
+  fadeTo(() => {
+    el.ending.classList.add('hidden');
+    el.hud.classList.remove('hidden');
+    el.ctrl.classList.remove('hidden');
+    loadScene('street', 810, 218, 'down');
+    if (G.mode === 'transition') G.mode = 'play';
+    say([
+      { sp: '沈砚', tx: '（雾浓得化不开。\n满月挂在海岬上方，大得反常。）' },
+      { sp: '沈砚', tx: '（海浪声里，那个呼唤名字的声音……\n越来越清晰了。）' },
+      { tx: '今晚，一切都会有个了断。' }
+    ]);
+  });
+}
+
+// 满月（远景）
+function drawMoonFar(c, t) {
+  const g = c.createRadialGradient(380, 42, 8, 380, 42, 62);
+  g.addColorStop(0, 'rgba(232,228,212,.30)'); g.addColorStop(1, 'rgba(232,228,212,0)');
+  c.fillStyle = g; c.fillRect(318, 0, 124, 110);
+  c.fillStyle = '#e8e4d4';
+  c.beginPath(); c.arc(380, 42, 18, 0, Math.PI * 2); c.fill();
+  R(c, 372, 36, 4, 3, '#d0ccbc'); R(c, 382, 46, 5, 4, '#d0ccbc'); R(c, 376, 50, 3, 2, '#d8d4c4');
+}
+// 看灯人（半透明身影）
+function drawWatcher(c, x, y, t) {
+  const a = 0.45 + 0.16 * Math.sin(t * 1.3);
+  c.globalAlpha = a;
+  R(c, x - 4, y - 26, 8, 26, '#0a0d14');
+  R(c, x - 5, y - 14, 10, 4, '#0a0d14');
+  R(c, x - 3, y - 32, 6, 7, '#0a0d14');
+  R(c, x - 2, y - 30, 4, 4, '#d4d8e0');
+  c.globalAlpha = Math.max(0, a - 0.1);
+  R(c, x - 1, y - 29, 1, 1, '#f0f4fa'); R(c, x + 1, y - 29, 1, 1, '#f0f4fa');
+  c.globalAlpha = 1;
+}
+
+/* ---------------- 结局 ---------------- */
+const ENDINGS = {
+  A: {
+    title: '结局 A ·《守灯人》',
+    text: '你添满了油。光柱刺破雾墙，海面重新安静下来。<br>镇子继续做着它安宁的梦——而你，再没离开灰礁。<br>多年后，轮值表上会多一行新的刻痕：<br>「沈砚 —— 永久」'
+  },
+  B: {
+    title: '结局 B ·《退潮》',
+    text: '你拧熄了灯。黑暗里，潮水退得很远、很远。<br>第二天清晨，滩涂上摆满了遗物：<br>十一双鞋，和一只铜哨。<br>镇子不得不开口，说出真相。<br>你带着哥哥的故事，离开了灰礁。'
+  },
+  C: {
+    title: '结局 C ·《看灯人》',
+    text: '你走向那道身影。雾，散开一条缝——<br>是哥哥的脸。又，不再是。<br>「别怕。」他说，「光里很暖和。」<br>从此，每个满月，塔上都有两盏灯。'
+  },
+  D: {
+    title: '隐藏结局 D ·《灰礁》',
+    text: '五封信，在灯油里浸透。<br>你把它们，连同二十年的谎言，一起点燃。<br>火光里，海与镇，各自安息。<br>从此，地图上再也没有灰礁镇。'
+  }
+};
+function endGame(kind) {
+  const E = ENDINGS[kind];
+  fadeTo(() => {
+    G.mode = 'end'; G.endKind = 3;
+    el.hud.classList.add('hidden');
+    el.ctrl.classList.add('hidden');
+    el.eTitle.textContent = E.title;
+    el.eStats.innerHTML = `真相度 ${G.truth} ／ 镇民信任 ${G.trust} ／ 信件 ${letterCount()}/5`;
+    el.eTeaser.innerHTML = E.text + '<br><br>—— 全剧终 ——';
+    el.eHint.textContent = '按 R 重新开始';
+    el.ending.classList.remove('hidden');
+    hum();
+  });
+}
+
+function finalChoice() {
+  const chs = [
+    {
+      t: '添满灯油 —— 继续守灯', fn: () => { G.pendingEnd = 'A'; }, then: [
+        { tx: '你提起油壶，手很稳。\n火苗窜起的那一刻，光柱刺破雾墙。\n海面，重新安静下来。' }
+      ]
+    },
+    {
+      t: '拧熄它 —— 让真相上岸', fn: () => { G.pendingEnd = 'B'; }, then: [
+        { tx: '你拧动灯阀。\n火苗挣扎了一下，熄了。\n黑暗里，潮水开始退——退得很远、很远。' }
+      ]
+    }
+  ];
+  if (letterCount() >= 5) chs.push({
+    t: '把五封信浸进灯油 —— 一起烧了', fn: () => { G.pendingEnd = 'D'; }, then: [
+      { tx: '五封信，在灯油里浸透。\n你把它们，连同二十年的谎言，一起点燃。\n火光，比灯塔亮得多。' }
+    ]
+  });
+  say([
+    { tx: '油灯将尽，灯芯噼啪作响。\n窗外，满月把海面照成一面银镜。' },
+    { sp: '沈砚', tx: '（光在，他们在外。光灭，他们回家。\n哥——这一次，换我来选。）', ch: chs }
+  ], () => endGame(G.pendingEnd || 'A'));
+}
+
+/* ---------------- 灯塔顶层 · 灯室 ---------------- */
+Object.assign(SCENES, {
+  top: {
+    name: '灯塔 · 顶层灯室', w: 480, band: [206, 246], rain: false, interior: true,
+    blocks: [
+      { x: 210, y: 190, w: 60, h: 16 },
+      { x: 36, y: 196, w: 70, h: 12 }
+    ],
+    exits: [
+      { x: 52, y: 240, w: 44, h: 8, to: 'tower', sx: 240, sy: 232, sdir: 'down' }
+    ],
+    items: [
+      { id: 'lamp', x: 240, y: 214, r: 38, label: '油灯', act: finalChoice },
+      {
+        id: 'window', x: 120, y: 212, r: 26, label: '瞭望窗', act() {
+          say([{ tx: '玻璃上结着盐霜。\n海面在满月下泛着不自然的银光——\n像是水下，也有一个月亮。' }]);
+        }
+      },
+      {
+        id: 'watcherTop', x: 352, y: 212, r: 32, label: '那道身影',
+        avail() { return G.truth < TRUTH_HIGH; },
+        act() {
+          say([
+            { tx: '你站在光与雾的交界。\n那道身影也在看你——隔着一层玻璃。' },
+            { sp: '???', tx: '「……砚。」' },
+            { sp: '沈砚', tx: '（这个声音。\n这个声音，我找了整整三个月。）' }
+          ], () => endGame('C'));
+        }
+      }
+    ],
+    npcs: [],
+    onEnter() {
+      say([
+        { tx: '满月悬在海平线上方，\n把整个世界照成一张黑白的照片。' },
+        { sp: '沈砚', tx: '（油灯快熄了。\n今晚，必须有人做出决定。）' }
+      ]);
+    },
+    bake: {
+      far(c, W) { R(c, 0, 0, W, VH, '#06070c'); },
+      mid(c, W) { },
+      back(c, W) {
+        // 环形玻璃幕墙：夜空 + 满月 + 银色海面
+        const g = c.createLinearGradient(0, 40, 0, 150);
+        g.addColorStop(0, '#0a0e1e'); g.addColorStop(0.7, '#16283a'); g.addColorStop(1, '#1d3644');
+        c.fillStyle = g; c.fillRect(0, 40, W, 110);
+        // 满月 + 光晕（烘焙）
+        const mg = c.createRadialGradient(340, 78, 6, 340, 78, 54);
+        mg.addColorStop(0, 'rgba(240,236,220,.5)'); mg.addColorStop(1, 'rgba(240,236,220,0)');
+        c.fillStyle = mg; c.fillRect(280, 20, 120, 116);
+        c.fillStyle = '#ece8d8';
+        c.beginPath(); c.arc(340, 78, 16, 0, Math.PI * 2); c.fill();
+        R(c, 334, 73, 3, 2, '#d4d0c0'); R(c, 343, 81, 4, 3, '#d4d0c0');
+        // 银色海面
+        R(c, 0, 118, W, 32, '#16283a');
+        R(c, 0, 118, W, 1, '#8a9aaa');
+        for (let i = 0; i < 8; i++) R(c, 320 + (i % 3) * 12 - 8, 124 + i * 3, 26 - i * 2, 1, 'rgba(220,228,238,.35)');
+        // 窗框立柱
+        for (let x = 0; x <= W; x += 40) { R(c, x, 40, 4, 110, '#1a1512'); R(c, x, 40, 1, 110, '#3d3022'); }
+        R(c, 0, 40, W, 6, '#241c14'); R(c, 0, 144, W, 6, '#241c14');
+        R(c, 0, 40, W, 2, '#4a3a28'); R(c, 0, 144, W, 2, '#4a3a28');
+        // 石墙（上下收边）
+        tileGround(c, 0, 0, W, 40, { base: '#241f28', top: '#342c38', dark: '#171319', speck: '#3e3642', seed: 131 });
+        tileGround(c, 0, 150, W, 46, { base: '#241f28', top: '#342c38', dark: '#171319', speck: '#3e3642', seed: 137 });
+        // 金属地板
+        tileGround(c, 0, 196, W, 74, { base: '#2c3038', top: '#454a54', dark: '#1e2126', speck: '#50565f', seed: 139 });
+        for (let x = 0; x < W; x += 32) R(c, x, 196, 2, 74, 'rgba(0,0,0,.25)');
+        // 中央灯座
+        R(c, 216, 182, 48, 16, '#3a2f22');
+        R(c, 216, 182, 48, 3, '#524334');
+        R(c, 226, 158, 28, 26, '#6a5a30');       // 黄铜灯身
+        R(c, 226, 158, 28, 3, '#8a7640');
+        R(c, 232, 146, 16, 14, 'rgba(200,215,225,.25)'); // 玻璃灯罩
+        R(c, 230, 144, 20, 3, '#524334');
+        // 旋梯口（左下黑洞）
+        R(c, 36, 190, 70, 12, '#0a080c');
+        R(c, 36, 190, 70, 2, '#342c38');
+        R(c, 40, 178, 4, 14, '#3a3240');
+        R(c, 100, 178, 4, 14, '#3a3240');
+        R(c, 40, 178, 64, 3, '#4a4050');
+        // 门垫
+        R(c, 56, 242, 40, 6, '#3a3240');
+      },
+      front(c, W) { }
+    },
+    dyn: {
+      back(c, pc, t) {
+        // 将尽的火苗
+        const fl = Math.sin(t * 9) * 0.5 + Math.sin(t * 23) * 0.5;
+        R(c, 238, 140 + (fl > 0 ? -1 : 0), 4, 6, `rgba(232,150,60,${0.75 + fl * 0.2})`);
+        R(c, 239, 138, 2, 3, `rgba(248,220,150,${0.8 + fl * 0.2})`);
+        c.globalAlpha = 0.25 + fl * 0.08;
+        c.drawImage(lampGlowCv, 228, 128, 24, 24);
+        c.globalAlpha = 1;
+        // 月光洒在地板上的银斑（缓缓移动）
+        const sway = Math.sin(t * 0.3) * 8;
+        R(c, 300 + sway, 210, 60, 3, 'rgba(200,214,228,.10)');
+        R(c, 320 + sway, 222, 40, 2, 'rgba(200,214,228,.08)');
+        // 低真相：玻璃外的看灯人
+        if (G.truth < TRUTH_HIGH) drawWatcher(c, 352, 146, t);
+      }
+    }
+  }
+});
