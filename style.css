@@ -32,6 +32,7 @@ html, body { height: 100%; background: #05070c; overflow: hidden;
   font-size: clamp(10px, 1.3vw, 14px); letter-spacing: .1em; text-shadow: 0 1px 3px #000; }
 #stat-truth { color: #b08898; }
 #stat-trust { color: #88a4b8; }
+#stat-letters { color: #c8b87a; }
 #location { position: absolute; top: 12%; left: 50%; transform: translateX(-50%);
   font-size: clamp(13px, 1.9vw, 22px); letter-spacing: .5em; text-indent: .5em; color: #dfe6ec;
   text-shadow: 0 0 14px rgba(120, 160, 200, .6), 0 2px 4px #000;
