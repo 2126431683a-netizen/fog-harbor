@@ -1,0 +1,8 @@
+_smoke.js
+_render.js
+_shot_*.png
+_shot_*.raw
+_server.log
+_tunnel.log
+.DS_Store
+node_modules/
